@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reflexions-App</title>
+    <style>
+        :root {
+            --accent-blue: #1e6091;
+            --card-bg: rgba(255, 255, 255, 0.98);
+            --panel-bg: #ffffff;
+            
+            /* Gradients */
+            --grad-cloud: radial-gradient(at 0% 0%, rgba(30,96,145,0.1) 0, transparent 50%), radial-gradient(at 100% 0%, rgba(100,149,237,0.1) 0, transparent 50%), #f0f4f8;
+            --grad-canvas: radial-gradient(#d1d1d1 .5px,transparent .5px), #fefdfb;
+            --grad-bokeh: radial-gradient(circle at 20% 30%, rgba(255,223,186,0.4) 0, transparent 20%), #faf7f2;
+            --grad-ocean: linear-gradient(135deg, #02101d 0%, #053a4a 100%);
+            --grad-aurora: linear-gradient(215deg, #2e0249 0%, #16213e 50%, #0f3460 100%);
+            --grad-meadow: linear-gradient(135deg, #132a13 0%, #31572c 50%, #90a955 100%);
+        }
+
+        * { box-sizing: border-box; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100vh; font-family: 'Segoe UI', Roboto, sans-serif; overflow: hidden; background: #fff; }
+
+        .view { display: none; width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 5; }
+        .view.active { display: flex; justify-content: center; align-items: center; }
+
+        .reticent-graphic { position: absolute; width: 100%; height: 100%; z-index: 1; transition: background 1s ease; }
+        .pattern-cloud { background: var(--grad-cloud); }
+        .pattern-canvas { background: var(--grad-canvas); background-size: 5px 5px; }
+        .pattern-bokeh { background: var(--grad-bokeh); }
+        .pattern-ocean { background: var(--grad-ocean); }
+        .pattern-aurora { background: var(--grad-aurora); }
+        .pattern-meadow { background: var(--grad-meadow); }
+
+        #bubbles-container { position: absolute; top: 50%; left: 50%; width: 0; height: 0; z-index: 10; pointer-events: none; }
+        #center-word { position: absolute; transform: translate(-50%, -50%); font-size: 2.2rem; font-weight: 300; letter-spacing: 10px; text-transform: uppercase; z-index: 5; white-space: nowrap; transition: color 0.6s ease; pointer-events: none; }
+
+        .reflexion-bubble {
+            position: absolute; display: flex; background: var(--card-bg); border-radius: 8px; 
+            width: 220px; min-height: 80px; box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            opacity: 0; transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+            pointer-events: auto; border: 1px solid rgba(0,0,0,0.03); z-index: 20;
+        }
+        .reflexion-bubble:hover { transform: translate(-50%, -60%) scale(1.05) !important; z-index: 100; box-shadow: 0 12px 30px rgba(0,0,0,0.15); }
+        .blue-stripe { width: 8px; background: var(--accent-blue); flex-shrink: 0; border-radius: 8px 0 0 8px; }
+        
+        .card-content { 
+            padding: 12px; text-align: center; flex-grow: 1; font-weight: 600; 
+            font-size: 0.9rem; color: #1a1a1a; line-height: 1.3; display: flex; align-items: center; justify-content: center; 
+        }
+
+        /* Backend Styles */
+        .admin-panel { background: var(--panel-bg); padding: 30px; border-radius: 20px; width: 95%; max-width: 1200px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,0.2); z-index: 1000; color: #1a1a1a; }
+        .admin-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        .admin-header h2 { font-weight: 300; color: var(--accent-blue); margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 1.2rem; }
+        
+        .toolbar { display: flex; gap: 10px; }
+        .tool-btn { background: #f0f0f4; border: 1px solid #ddd; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.75rem; transition: 0.2s; color: #444; }
+        .tool-btn:hover { background: #e0e0e8; border-color: #bbb; }
+        .tool-btn.danger { color: #c1121f; border-color: #fcc; }
+        .tool-btn.danger:hover { background: #fee; }
+
+        .questions-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 25px; }
+        .question-item { display: flex; align-items: center; gap: 8px; background: #f9f9fb; padding: 6px; border-radius: 10px; border: 1px solid #eee; }
+        .question-item.disabled { opacity: 0.4; }
+        .question-item input[type="text"] { flex: 1; border: 1px solid #ddd; padding: 8px; border-radius: 6px; font-size: 0.75rem; outline: none; }
+        
+        .switch { position: relative; display: inline-block; width: 34px; height: 20px; flex-shrink: 0; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 20px; }
+        .slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--accent-blue); }
+        input:checked + .slider:before { transform: translateX(14px); }
+
+        .pattern-selector { display: flex; justify-content: center; gap: 10px; margin-bottom: 25px; padding-top: 20px; border-top: 1px solid #eee; }
+        .pattern-opt { width: 100px; height: 40px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; font-weight: bold; text-transform: uppercase; }
+        .pattern-opt.active { border-color: var(--accent-blue); transform: scale(1.05); }
+
+        .opt-cloud { background: var(--grad-cloud); color: #444; }
+        .opt-canvas { background: var(--grad-canvas); background-size: 4px 4px; color: #444; }
+        .opt-bokeh { background: var(--grad-bokeh); color: #444; }
+        .opt-ocean { background: var(--grad-ocean); color: #fff; }
+        .opt-aurora { background: var(--grad-aurora); color: #fff; }
+        .opt-meadow { background: var(--grad-meadow); color: #fff; }
+
+        .actions { display: flex; justify-content: center; gap: 15px; }
+        .primary-btn { background: var(--accent-blue); color: white; border: none; padding: 12px 40px; border-radius: 25px; cursor: pointer; font-weight: 500; }
+        .secondary-btn { background: #f0f0f4; color: #666; border: none; padding: 12px 40px; border-radius: 25px; cursor: pointer; }
+
+        #open-backend-btn { position: fixed; bottom: 25px; right: 25px; z-index: 2000; cursor: pointer; background: white; border-radius: 50%; width: 50px; height: 50px; border: none; box-shadow: 0 4px 15px rgba(0,0,0,0.1); display: flex; justify-content: center; align-items: center; color: #aaa; }
+    </style>
+</head>
+<body>
+
+    <div id="graphic-background" class="reticent-graphic pattern-cloud"></div>
+
+    <div id="frontend" class="view active">
+        <div id="bubbles-container">
+            <div id="center-word">Reflexion</div>
+        </div>
+    </div>
+
+    <div id="backend" class="view">
+        <div class="admin-panel">
+            <div class="admin-header">
+                <h2>Konfiguration</h2>
+                <div class="toolbar">
+                    <button class="tool-btn" onclick="bulkToggle()">Alle An/Aus</button>
+                    <button class="tool-btn danger" onclick="clearAll()">Liste leeren</button>
+                    <button class="tool-btn" onclick="restoreDefaults()">Standard laden</button>
+                </div>
+            </div>
+            <div class="questions-grid" id="questions-grid"></div>
+            <div class="pattern-selector">
+                <div class="pattern-opt opt-cloud" onclick="setPattern('pattern-cloud')">Cloud</div>
+                <div class="pattern-opt opt-canvas" onclick="setPattern('pattern-canvas')">Canvas</div>
+                <div class="pattern-opt opt-bokeh" onclick="setPattern('pattern-bokeh')">Bokeh</div>
+                <div class="pattern-opt opt-ocean" onclick="setPattern('pattern-ocean')">Ocean</div>
+                <div class="pattern-opt opt-aurora" onclick="setPattern('pattern-aurora')">Aurora</div>
+                <div class="pattern-opt opt-meadow" onclick="setPattern('pattern-meadow')">Meadow</div>
+            </div>
+            <div class="actions">
+                <button id="cancel-btn" class="secondary-btn">Abbrechen</button>
+                <button id="save-btn" class="primary-btn">Speichern</button>
+            </div>
+        </div>
+    </div>
+
+    <button id="open-backend-btn">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+    </button>
+
+    <script>
+        const defaultSet = [
+            { text: "Das möchte ich noch verbessern:", active: true },
+            { text: "Das fiel mir schwer und so bin ich damit umgegangen ...", active: true },
+            { text: "Gab es ein Lob oder positives Feedback? Wofür genau?", active: true },
+            { text: "Meine Gedanken zu meiner beruflichen Zukunft:", active: true },
+            { text: "Was kann ich jetzt besser als am Anfang des Praktikums?", active: true },
+            { text: "Ich habe gemerkt, dass ich mich verbessert habe,", active: true },
+            { text: "Ich erzähle meinen Freund:innen, dass …", active: true },
+            { text: "Im Vergleich zu meinem vorherigen Praktikum hat sich meine Erfahrung verändert, weil…", active: true },
+            { text: "Das habe ich gut gemacht …", active: true },
+            { text: "Mein Ziel für die nächste Zeit ist es …", active: true },
+            { text: "Welche Aufgaben habe ich diese Woche übernommen?", active: true },
+            { text: "Eine Situation, die mir besonders in Erinnerung geblieben ist ...", active: true },
+            { text: "Welche Rückmeldungen habe ich von anderen erhalten?", active: true },
+            { text: "Hat sich meine Sicht auf den Beruf im Verlauf verändert?", active: true },
+            { text: "Bei welcher Aufgabe fiel mir etwas leichter als erwartet?", active: true },
+            { text: "Neu war / ist für mich ...", active: true },
+            { text: "Passt dieses Arbeitsfeld noch zu meinen aktuellen Interessen?", active: true },
+            { text: "In welchen anderen Berufen könnte diese Stärke ebenfalls hilfreich sein?", active: true },
+            { text: "Ich habe gemerkt, dass ich mich verbessert habe, weil …", active: true },
+            { text: "Ich möchte auch noch reden über ...", active: true },
+            { text: "", active: false }, { text: "", active: false },
+            { text: "", active: false }, { text: "", active: false }
+        ];
+
+        let questions = JSON.parse(localStorage.getItem('refl_v11_data')) || JSON.parse(JSON.stringify(defaultSet));
+        let currentPattern = localStorage.getItem('refl_v11_pattern') || 'pattern-cloud';
+
+        function renderBubbles() {
+            const container = document.getElementById('bubbles-container');
+            container.querySelectorAll('.reflexion-bubble').forEach(b => b.remove());
+            const activeItems = questions.filter(q => q.active && q.text.trim() !== "");
+            const count = activeItems.length;
+            if (count === 0) return;
+
+            const w = window.innerWidth, h = window.innerHeight;
+
+            activeItems.forEach((q, i) => {
+                let rX, rY, angle;
+                if (i < 8) {
+                    const shrink = count < 6 ? 0.7 : 1;
+                    rX = (w * 0.25) * shrink; rY = (h * 0.25) * shrink;
+                    angle = (i / Math.min(count, 8)) * Math.PI * 2;
+                } else if (i < 16) {
+                    rX = w * 0.36; rY = h * 0.36;
+                    angle = ((i - 8) / Math.min(count - 8, 8)) * Math.PI * 2 + 0.4;
+                } else {
+                    rX = w * 0.44; rY = h * 0.44;
+                    angle = ((i - 16) / (count - 16)) * Math.PI * 2 + 0.8;
+                }
+                const x = Math.cos(angle) * rX, y = Math.sin(angle) * rY;
+                const b = document.createElement('div');
+                b.className = 'reflexion-bubble';
+                b.style.left = x + 'px'; b.style.top = y + 'px';
+                b.style.transform = `translate(-50%, -50%) rotate(${(Math.random()-0.5)*4}deg)`;
+                b.innerHTML = `<div class="blue-stripe"></div><div class="card-content">${q.text}</div>`;
+                container.appendChild(b);
+                setTimeout(() => { b.style.opacity = "1"; }, i * 50);
+            });
+            applyPattern(currentPattern);
+        }
+
+        function renderAdmin() {
+            const grid = document.getElementById('questions-grid');
+            grid.innerHTML = '';
+            questions.forEach((q, i) => {
+                const item = document.createElement('div');
+                item.className = `question-item ${q.active ? '' : 'disabled'}`;
+                item.innerHTML = `
+                    <label class="switch">
+                        <input type="checkbox" ${q.active ? 'checked' : ''} onchange="toggleQ(${i})">
+                        <span class="slider"></span>
+                    </label>
+                    <input type="text" id="input-${i}" value="${q.text}" oninput="updateQ(${i}, this.value)" placeholder="...">
+                `;
+                grid.appendChild(item);
+            });
+            updatePatternButtons();
+        }
+
+        window.bulkToggle = () => {
+            const anyActive = questions.some(q => q.active);
+            questions.forEach(q => q.active = !anyActive);
+            renderAdmin();
+        };
+
+        window.clearAll = () => {
+            questions.forEach(q => { q.text = ""; q.active = false; });
+            renderAdmin();
+        };
+
+        window.restoreDefaults = () => {
+            questions = JSON.parse(JSON.stringify(defaultSet));
+            renderAdmin();
+        };
+
+        window.toggleQ = (i) => { questions[i].active = !questions[i].active; renderAdmin(); };
+        window.updateQ = (i, val) => { questions[i].text = val; };
+        window.setPattern = (p) => { currentPattern = p; applyPattern(p); updatePatternButtons(); };
+
+        function applyPattern(p) {
+            document.getElementById('graphic-background').className = 'reticent-graphic ' + p;
+            const dark = ['pattern-ocean', 'pattern-meadow', 'pattern-aurora'];
+            document.getElementById('center-word').style.color = dark.includes(p) ? "#ffffff" : "#1a1a1a";
+        }
+
+        function updatePatternButtons() {
+            document.querySelectorAll('.pattern-opt').forEach(opt => {
+                const p = opt.getAttribute('onclick').match(/'([^']+)'/)[1];
+                opt.classList.toggle('active', p === currentPattern);
+            });
+        }
+
+        document.getElementById('open-backend-btn').onclick = () => { renderAdmin(); document.getElementById('backend').classList.add('active'); };
+        document.getElementById('cancel-btn').onclick = () => { document.getElementById('backend').classList.remove('active'); };
+        document.getElementById('save-btn').onclick = () => {
+            localStorage.setItem('refl_v11_data', JSON.stringify(questions));
+            localStorage.setItem('refl_v11_pattern', currentPattern);
+            document.getElementById('backend').classList.remove('active');
+            renderBubbles();
+        };
+
+        window.onload = renderBubbles;
+        window.onresize = renderBubbles;
+    </script>
+</body>
+</html>
